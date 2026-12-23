@@ -4,7 +4,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), tmp = fs.mkdtempSync(
 fs.cpSync(path.join(here, "../extension"), ext, { recursive: true });
 const m = JSON.parse(fs.readFileSync(path.join(ext, "manifest.json"))); m.host_permissions.push("<all_urls>"); fs.writeFileSync(path.join(ext, "manifest.json"), JSON.stringify(m)); // stands in for the toolbar click
 const srv = http.createServer((q, r) => { const f = q.url === "/" ? "page.html" : null; r.setHeader("content-type", "text/html");
-  r.end(f ? fs.readFileSync(path.join(here, f)) : q.url === "/frame.html" ? '<a href="/inframe">In frame</a>' : q.url === "/big" ? "<title>Big</title>" + Array.from({ length: 20000 }, (_, i) => `<a href="/n/${i}">Item ${i}</a>`).join("") : "<a href='/inside-embed'>e</a>"); }).listen(8765);
+  r.end(f ? fs.readFileSync(path.join(here, f)) : q.url === "/frame.html" ? '<a href="/inframe">In frame</a>' : q.url === "/big" ? "<title>Big</title><link rel=icon href=data:,>" + Array.from({ length: 20000 }, (_, i) => `<a href="/n/${i}">Item ${i}</a>`).join("") : "<a href='/inside-embed'>e</a>"); }).listen(8765);
 const brave = path.join(process.env.LOCALAPPDATA || "/none", "BraveSoftware/Brave-Browser/Application/brave.exe"), exe = process.env.BROWSER || (fs.existsSync(brave) ? brave : chromium.executablePath());
 let bad = 0; const ok = (name, v, extra = "") => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", name, v ? "" : extra); };
 async function start(name) {
