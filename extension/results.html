@@ -23,10 +23,10 @@
       <input id="siteSearch" type="search" placeholder="Find a site" aria-label="Find a site" autocomplete="off" spellcheck="false">
       <div id="siteList"></div>
     </div></details>
-    <label>Group by <select id="group"><option value="type">Type</option><option value="host">Site</option><option value="ext">File type</option><option value="page" hidden>Tab</option><option value="">Nothing</option></select></label>
+    <label>Group by <select id="group"><option value="type">Type</option><option value="host">Site</option><option value="ext">File type</option><option value="where">Found in</option><option value="page" hidden>Tab</option><option value="">Nothing</option></select></label>
     <details id="more"><summary>Options</summary><div class="menu wide">
       <label><input type="checkbox" id="merge"> Merge repeated links</label>
-      <label><input type="checkbox" id="largest"> Largest version of each picture only</label>
+      <label><input type="checkbox" id="largest"> Full-size pictures, no thumbnails</label>
       <label><input type="checkbox" id="strip"> Remove tracking from addresses</label>
       <label><input type="checkbox" id="thumbs"> Show previews</label>
       <label><input type="checkbox" id="hideSent"> Hide links I already sent or saved</label>
@@ -45,6 +45,14 @@
       <button id="keys">Keyboard and mouse help</button>
     </div></details>
   </div>
+  <form id="insta" hidden>
+    <p><b id="instaName"></b> on Instagram</p>
+    <label><input type="checkbox" value="posts" checked> Posts</label><label><input type="checkbox" value="reels" checked> Reels</label><label><input type="checkbox" value="stories" checked> Stories</label><label><input type="checkbox" value="highlights" checked> Highlights</label>
+    <label title="Skips files Linksweep already saved for this account"><input type="checkbox" id="instaNew" checked> Only new files</label>
+    <label>How many <select id="instaMax"><option value="50">Newest 50</option><option value="200">Newest 200</option><option value="1000">Newest 1,000</option><option value="0" selected>All</option></select></label>
+    <button id="instaGo" class="main" value="save">Download everything</button><button id="instaList" value="list">Just list it</button>
+    <div id="instaBar" hidden><i></i></div><span id="instaState" role="status"></span><button id="instaOpen" type="button" hidden>Open folder</button>
+  </form>
   <div id="types" class="chips" role="group" aria-label="Filter by type"></div>
   <div id="exts" class="chips small" role="group" aria-label="Filter by file type"></div>
   <div id="notes"></div>
@@ -57,6 +65,7 @@
   <div class="actions">
     <button id="txt">Save TXT</button>
     <button id="csv">Save CSV</button>
+    <button id="files" title="Save the picked files themselves into your Downloads folder">Download files</button>
     <button id="jd" class="main">Send to JDownloader</button>
     <details id="copy"><summary>Copy</summary><div class="menu up">
       <button data-copy="txt">Addresses</button><button data-copy="markdown">Markdown</button><button data-copy="html">HTML</button><button data-copy="json">JSON</button>

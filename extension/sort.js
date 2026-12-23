@@ -98,6 +98,28 @@ export function type(kind, where, ext, url) {
   return "other";
 }
 
+/** Instagram's and Facebook's picture servers write the copy's size into "stp": p640x640 = shrunk, c0.138.1074.1074a = cropped, neither = the full picture. */
+export function copyOf(url) {
+  let stp = ""; try { stp = new URL(url).searchParams.get("stp") || ""; } catch { /* unreadable */ }
+  const m = /(?:^|_)[ps](\d+)x(\d+)(?:_|$)/.exec(stp); return { side: m ? Math.max(+m[1], +m[2]) : Infinity, cropped: /(?:^|_)c\d/.test(stp) };
+}
+/** The full picture behind a known kind of thumbnail address, or the address as it was. Only rules that hold for the whole site. */
+export function fullSize(url) {
+  let u; try { u = new URL(url); } catch { return url; }
+  const h = u.hostname, p = u.pathname, drop = (...n) => { n.forEach((k) => u.searchParams.delete(k)); return u.href.replace(/\?(?=#|$)/, ""); };
+  if (!/^https?:$/.test(u.protocol)) return url;
+  if (/\.(?:md|th)\.(?:jpe?g|png|gif|webp)$/i.test(p)) { u.pathname = p.replace(/\.(?:md|th)(\.\w+)$/i, "$1"); return u.href; }        // Chevereto picture hosts
+  if (h === "pbs.twimg.com" && p.startsWith("/media/")) { if (/:\w+$/.test(p)) u.pathname = p.replace(/:\w+$/, ":orig"); else if (u.searchParams.has("name")) u.searchParams.set("name", "orig"); return u.href; }
+  if (h === "preview.redd.it") { const n = p.split("/").pop().replace(/^.*-v0-/, ""); if (/^\w+\.(?:jpe?g|png|gif)$/i.test(n)) return "https://i.redd.it/" + n; }
+  if (h === "upload.wikimedia.org" && /\/thumb\//.test(p)) { u.pathname = p.replace(/\/thumb\//, "/").replace(/\/[^/]+$/, ""); return u.href; }
+  if (h === "media.discordapp.net") return drop("width", "height", "format", "quality");
+  if (/^i\d\.wp\.com$/.test(h)) return drop("w", "h", "resize", "fit", "quality", "strip", "zoom", "crop");
+  if (/(?:^|\.)(?:bp\.blogspot\.com|blogger\.googleusercontent\.com)$/.test(h) && /\/[swh]\d+[^/]*\/[^/]+$/.test(p)) { u.pathname = p.replace(/\/[swh]\d+[^/]*(\/[^/]+)$/, "/s0$1"); return u.href; }
+  if (/^lh\d\.googleusercontent\.com$/.test(h) && /=[swh]\d+[^/]*$/.test(p)) { u.pathname = p.replace(/=[swh]\d+[^/]*$/, "=s0"); return u.href; }
+  return url;
+}
+const SIGNED = /(?:^|\.)(?:cdninstagram\.com|fbcdn\.net)$/;
+
 const key = (url, strip) => {
   let s = strip ? untrack(url) : url;
   s = s.replace(/#(?![!/]).*$/, "");
@@ -117,25 +139,36 @@ export function tidy(frames, pageUrl, { merge = true, strip = true, largest = tr
   frames.forEach((fr, fi) => {
     for (const i of fr.items) {
       order++;
-      const url = strip ? untrack(i.u) : i.u, k = key(i.u, strip), p = parts(url), t = type(i.k, i.f, p.ext, url);
-      const small = largest && !!i.s;
+      const up = largest && (i.k === "image" || i.k === "link" || !i.k) ? fullSize(i.u) : i.u, grown = up !== i.u, url = strip ? untrack(up) : up, k = key(up, strip), p = parts(url), t = type(i.k, i.f, p.ext, url);
+      const small = largest && !!i.s && !grown, iw = grown ? 0 : i.w, ih = grown ? 0 : i.h;
       const old = merge ? map.get(k) : null;
       if (old) {
         old.n++; old.from.add(i.f);
         if (i.t.length > old.text.length) old.text = i.t;
-        if (i.w * i.h > old.w * old.h) { old.w = i.w; old.h = i.h; } else if (!old.h && i.w > old.w) old.w = i.w;
+        if (iw * ih > old.w * old.h) { old.w = iw; old.h = ih; } else if (!old.h && iw > old.w) old.w = iw;
+        if (grown && !old.thumb) old.thumb = i.u;
         if (!small && i.f !== "loaded file") old.small = false;   // the browser having loaded the small copy does not make it wanted
         if (old.type === "other" || (old.type === "page" && t !== "page" && t !== "other") || (old.type === "embed" && t !== "other")) old.type = t;
         continue;
       }
       let host = p.host, s = "", path = "";
       try { const u = new URL(url); s = site(u.hostname); path = u.pathname + u.search + u.hash; try { path = decodeURI(path); } catch { /* keep it encoded */ } } catch { /* unreadable */ }
-      const row = { id: out.length, url, text: i.t, type: t, ext: p.ext, name: p.name, host, path, site: s, page: fr.page || "", same: !!s && home.has(s), w: i.w, h: i.h, n: 1, from: new Set([i.f]), order, frame: fi, small, self: selfKeys.has(k), blob: /^blob:/i.test(url) };
+      const row = { id: out.length, url, text: i.t, type: t, ext: p.ext, name: i.n || p.name, host, path, site: s, page: fr.page || "", same: !!s && home.has(s), w: iw, h: ih, n: 1, from: new Set([i.f]), order, frame: fi, date: i.d || "", post: i.c || "", thumb: i.p || (grown ? i.u : ""), small, self: selfKeys.has(k), blob: /^blob:/i.test(url) };
       out.push(row);
       if (merge) map.set(k, row);
     }
   });
-  for (const r of out) r.where = foundIn(r.from);
+  // Copies on signed picture servers can't be rewritten, so keep the best one of each picture the page offers
+  if (largest) {
+    const best = new Map(), rank = (r) => { const c = copyOf(r.url); return (c.cropped ? 0 : 1e9) + Math.min(c.side, 1e8) + (r.w * r.h) / 1e9; };
+    for (const r of out) {
+      if (r.type !== "image" || !SIGNED.test(r.host)) continue;
+      const n = r.path.split(/[?#]/)[0].split("/").pop(), b = best.get(n);
+      if (!b) { best.set(n, r); continue; }
+      const [win, lose] = rank(r) > rank(b) ? [r, b] : [b, r]; best.set(n, win); lose.small = true; win.small = false; if (win.text.length < lose.text.length) win.text = lose.text; if (!win.thumb) win.thumb = lose.thumb || lose.url;
+    }
+  }
+  for (const r of out) r.where = foundIn(r.from) + (r.date ? ", " + r.date : "");
   return out.filter((r) => !r.small && !(r.self && r.type === "page"));
 }
 
@@ -164,10 +197,12 @@ const cell = (v) => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" +
 const md = (s) => s.replace(/[\\[\]]/g, "\\$&"), esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const FORMATS = {
   txt: (rows) => rows.map((r) => r.url).join("\r\n") + "\r\n",
-  csv: (rows, page) => "\ufeff" + [["Type", "Address", "Text", "File", "Extension", "Site", "Width", "Height", "Times found", "Found in", "Page"], ...rows.map((r) => [NAME[r.type], r.url, r.text, r.name, r.ext, r.host, r.w || "", r.h || "", r.n, [...r.from].join("; "), r.page || page.url])].map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n",
+  csv: (rows, page) => "\ufeff" + [["Type", "Address", "Text", "File", "Extension", "Site", "Width", "Height", "Times found", "Found in", "Page", "Date", "Post"], ...rows.map((r) => [NAME[r.type], r.url, r.text, r.name, r.ext, r.host, r.w || "", r.h || "", r.n, [...r.from].join("; "), r.page || page.url, r.date, r.post])].map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n",
   markdown: (rows) => rows.map((r) => `- [${md(r.text || r.name || r.url)}](${r.url.replace(/[()]/g, encodeURIComponent)})`).join("\n") + "\n",
   html: (rows) => rows.map((r) => `<a href="${esc(r.url)}">${esc(r.text || r.name || r.url)}</a>`).join("<br>\n") + "\n",
   json: (rows) => JSON.stringify(rows.map((r) => ({ type: r.type, url: r.url, text: r.text, extension: r.ext, site: r.host, width: r.w, height: r.h, times: r.n, foundIn: [...r.from] })), null, 1),
 };
+/** Direct files the browser can save itself: not pages, players or in-page media. */
+export const forSaving = (rows) => rows.filter((r) => /^https?:/i.test(r.url) && EXT[r.ext] && EXT[r.ext] !== "page" && !/^(m3u8|mpd|ismv)$/.test(r.ext) && !/^(page|embed|segment)$/.test(r.type));
 /** What JDownloader can take: web, FTP and magnet addresses, not the in-page "blob:" ones. */
 export const forJD = (rows) => rows.filter((r) => /^(https?|ftp|magnet):/i.test(r.url));

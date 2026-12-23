@@ -20,7 +20,11 @@ A browser extension for Brave, Chrome, Edge and Opera. One click lists every add
 
 **Sorting:** click a column heading (page order, name, address, file type, size, where it was found) and click again to reverse. Address sorts by site first, then folder. Group by type, site or file type.
 
-**Tidy lists:** repeats are merged, tracking is removed from addresses, and only the largest version of each picture is listed. All three can be switched off under Options.
+**Tidy lists:** repeats are merged, tracking is removed from addresses, and pictures are listed in full size, not as thumbnails. All three can be switched off under Options.
+
+**Instagram accounts:** open an account's page while signed in, click Linksweep, choose posts, reels, stories and highlights, and press **Download everything**. The files land in full size in `Downloads/Linksweep/<account>`, in folders for posts, reels, stories and each highlight, named by date. Next time it fetches only what is new. **Just list it** shows them without saving. It sees only what your own account can see, asks for one page at a time with pauses, and stops when Instagram asks it to slow down. Automated collecting is against Instagram's terms, so very large runs can get an account limited: start small. The file addresses stop working after a while, so don't keep a list for later.
+
+**Download files:** saves the picked files into `Downloads/Linksweep/<account or page>`. Your browser asks once for permission.
 
 **Several tabs:** right-click the toolbar button to sweep every tab in the window, or only the highlighted ones.
 
@@ -46,6 +50,7 @@ Lists are kept in memory until the browser closes. When memory runs out, the old
 | Storage | To keep the list, your settings and the "Sent" marks |
 | Context menus | For the right-click entries |
 | `127.0.0.1:9666` | To hand links to JDownloader on your own computer |
+| Downloads (optional) | Asked for only when you press Download files |
 | All websites (optional) | Asked for only when you sweep several tabs or read frames from other sites |
 
 ## JDownloader 2

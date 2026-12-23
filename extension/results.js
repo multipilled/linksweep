@@ -1,5 +1,6 @@
 // Linksweep results page. Page text is only ever set as text, never as HTML. SPDX-License-Identifier: MIT
-import { TYPES, NAME, QUIET, SORTS, FORMATS, tidy, matcher, forJD, siteList, onSites } from "./sort.js";
+import { TYPES, NAME, QUIET, SORTS, FORMATS, tidy, matcher, forJD, forSaving, siteList, onSites, foundIn } from "./sort.js";
+import { account, collect } from "./instagram.js";
 
 const $ = (id) => document.getElementById(id), make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const num = (n) => n.toLocaleString(), links = (n) => `${num(n)} link${n === 1 ? "" : "s"}`;
@@ -7,7 +8,7 @@ const JA = { page: "頁", image: "画像", video: "動画", audio: "音声", doc
 const ja = (t, cls = "ja") => { const e = make("span", cls, t); e.lang = "ja"; e.setAttribute("aria-hidden", "true"); return e; };
 const id = new URLSearchParams(location.search).get("id"), CHUNK = 300, JD = "http://127.0.0.1:9666/";
 const COLS = [["order", "#", "The order links appear on the page"], ["name", "Name", "Link text or file name, A to Z"], ["address", "Address", "Site first, then folder and file"], ["ext", "File", "File type"], ["size", "Size", "Picture and video size"], ["where", "Found in", "Where on the page it was"]];
-const stored = await chrome.storage.local.get(["set", "sent"]);
+const stored = await chrome.storage.local.get(["set", "sent", "got"]);
 const set = { group: "type", sort: "order", dir: 1, merge: true, largest: true, strip: true, thumbs: true, hideSent: false, autostart: false, autoOn: true, autoSites: [], ...stored.set };
 if (!SORTS[set.sort]) set.sort = "order";
 let judged = new Set(), auto = new Set();       // addresses auto-select has already decided on, and the ones it picked
@@ -17,16 +18,19 @@ const folded = new Set(QUIET), limit = new Map(), only = { type: new Set(), ext:
 // Links already sent or saved are remembered as short fingerprints on this computer, never as addresses
 const print = (s) => { let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 let sent = new Set(stored.sent || []);
+const got = new Set(stored.got || []);                                 // files saved from accounts, by name, since their addresses keep changing
 const remember = (list) => { list.forEach((r) => { sent.add(print(r.url)); r.sent = true; }); if (sent.size > 20000) sent = new Set([...sent].slice(-20000)); chrome.storage.local.set({ sent: [...sent] }); };
 
 let toastTimer;
 function toast(text, ms = 3500) { const t = $("toast"); t.textContent = text; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms); }
 const save = () => chrome.storage.local.set({ set });
 
+/** Once an Instagram account is collected, its files are the list: the page's own menu links and small copies would only get in the way. */
+const frames = () => { const got = data.frames.find((f) => f.insta && f.items.length); return got ? [got] : data.frames; };
 function load() {
   const keep = new Set([...picked].map((r) => r.url));
-  rows = tidy(data.frames, data.url, set);
-  rows.forEach((r) => (r.sent = sent.has(print(r.url))));
+  rows = tidy(frames(), data.url, set);
+  rows.forEach((r) => { r.saved = !!r.post && got.has(mark(r.name)); r.sent = r.saved || sent.has(print(r.url)); });
   picked = new Set(rows.filter((r) => keep.has(r.url))); last = cur = null; autoPick();
   document.title = `${links(rows.length)} · ${data.title || data.url}`;
   $("title").textContent = data.title || data.url || "This page";
@@ -34,6 +38,7 @@ function load() {
   $("package").placeholder = data.title || "Page title";
   $("group").querySelector("[value=page]").hidden = !data.pages; if (set.group === "page" && !data.pages) set.group = $("group").value = "type";
   for (const b of ["again", "scroll"]) $(b).hidden = !!data.pages;
+  const who = !data.pages && account(data.url); $("insta").hidden = !who; $("instaName").textContent = who ? "@" + who : "";
   notes(); draw(); autoList();
 }
 
@@ -64,7 +69,7 @@ function notes() {
   if (on.length) say(`Auto-selected ${links(on.length)} from ${[...new Set(on.map((r) => r.site))].slice(0, 4).join(", ")}${new Set(on.map((r) => r.site)).size > 4 ? " and more" : ""}.`, "Unpick them", () => { on.forEach((r) => picked.delete(r)); auto = new Set(); notes(); marks(); });
   if (data.selection) say("Only the part you selected.");
   if (data.failed) say(`${data.failed} tab${data.failed === 1 ? "" : "s"} could not be read.`);
-  const outside = data.frames.reduce((n, f) => n + f.outside, 0), read = data.frames.filter((f) => !f.top).length;
+  const outside = data.frames.reduce((n, f) => n + f.outside, 0), read = data.frames.filter((f) => !f.top && !f.insta).length;
   if (!data.pages && outside > read) say(`${outside - read} embedded frame${outside - read === 1 ? "" : "s"} from other sites could not be read.`, "Allow and read them", async () => {
     if (await chrome.permissions.request({ origins: ["<all_urls>"] })) again(false);
   });
@@ -114,7 +119,7 @@ function columns() {
 }
 
 // ---- the list ------------------------------------------------------------------------------------------------------
-const GROUP = { type: (r) => r.type, host: (r) => r.host || "No site", ext: (r) => (r.ext ? r.ext.toUpperCase() : "No file type"), page: (r) => r.page };
+const GROUP = { type: (r) => r.type, host: (r) => r.host || "No site", ext: (r) => (r.ext ? r.ext.toUpperCase() : "No file type"), page: (r) => r.page, where: (r) => foundIn(r.from) };
 function draw() {
   const match = matcher($("search").value), base = rows.filter((r) => match(r) && !(set.hideSent && r.sent));
   filters(base); columns();
@@ -153,10 +158,11 @@ function row(r) {
   const e = make("div", "row"); e.row = r; r.el = e;
   const c = make("input"); c.type = "checkbox"; c.tabIndex = -1; c.setAttribute("aria-label", `Pick ${r.text || r.name || r.url}`);
   const th = make("div", "thumb");
-  if (set.thumbs && r.type === "image" && /^https?:/i.test(r.url)) { const i = make("img"); i.loading = "lazy"; i.decoding = "async"; i.referrerPolicy = "no-referrer"; i.alt = ""; i.draggable = false; i.onerror = () => th.replaceChildren(r.ext || "image"); i.src = r.url; th.append(i); }
+  const shot = r.thumb || (r.type === "image" ? r.url : "");
+  if (set.thumbs && /^https?:/i.test(shot)) { const i = make("img"); i.loading = "lazy"; i.decoding = "async"; i.referrerPolicy = "no-referrer"; i.alt = ""; i.draggable = false; i.onerror = () => th.replaceChildren(r.ext || "image"); i.src = shot; th.append(i); }
   else { th.textContent = r.ext; if (!r.ext) th.classList.add("none"); }
   const name = make("div", "name"); name.append(make("b", "", r.text || (r.type === "page" ? r.path.replace(/^\/|\/$/g, "") : r.name) || r.host || r.url)); name.title = r.text || r.name || "";
-  if (r.sent) name.append(make("em", "", "Sent"));
+  if (r.sent) name.append(make("em", "", r.saved ? "Saved" : "Sent"));
   const a = make("a", "addr"); a.draggable = false; a.title = r.url;
   if (r.host) a.append(make("strong", "", r.host.replace(/^www\./, "")), make("span", "", r.path === "/" ? "" : r.path)); else a.append(make("span", "", r.url));
   if (/^(https?|ftp):/i.test(r.url)) { a.href = r.url; a.target = "_blank"; a.rel = "noreferrer"; a.tabIndex = -1; }
@@ -172,7 +178,7 @@ function marks() {
   all.checked = shown.length > 0 && vis === shown.length; all.indeterminate = vis > 0 && vis < shown.length;
   $("picked").textContent = n ? `${num(n)} picked${hid ? ` (${num(hid)} hidden by filters)` : ""}` : `Pick all ${num(shown.length)}`;
   $("total").textContent = shown.length === rows.length ? links(rows.length) : `${num(shown.length)} of ${links(rows.length)}`;
-  for (const b of ["txt", "csv", "jd", "open", "none"]) $(b).disabled = !n; $("invert").disabled = !shown.length;
+  for (const b of ["txt", "csv", "files", "jd", "open", "none"]) $(b).disabled = !n; $("invert").disabled = !shown.length;
   document.querySelectorAll("[data-copy]").forEach((b) => (b.disabled = !n));
 }
 
@@ -217,6 +223,84 @@ function download(fmt, ext, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000); remember(list); draw(); toast(`Saved ${links(list.length)}.`);
 }
 
+// ---- saving the files themselves -----------------------------------------------------------------------------------
+const clean = (s, n) => String(s).replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "").slice(0, n).trim();
+const FOLDER = { Post: "Posts", Reel: "Reels", Story: "Stories" };
+/** Downloads/Linksweep/<account>/Reels/<name>, or Downloads/Linksweep/<page>/<name> */
+function place(top, label, name, ext) {
+  const sub = !label ? "" : /^Highlight: /.test(label) ? "Highlights/" + (clean(label.slice(11), 60) || "untitled") : FOLDER[label] || "", base = clean(name, 150) || "file";
+  return ["Linksweep", clean(top, 60) || "links", sub, base.toLowerCase().endsWith("." + ext) ? base : `${base}.${ext}`].filter(Boolean).join("/");
+}
+const mark = (name) => print("file " + name);
+/** Saves files four at a time while more are still coming in. */
+function saver(tick) {
+  const queue = [], ends = new Map(), s = { done: 0, bad: 0, total: 0, last: 0, stop: false }; let busy = 0, over = false, finish;
+  const all = new Promise((ok) => (finish = ok)), over_ = (d) => { const f = ends.get(d.id); if (f && d.state && d.state.current !== "in_progress") f(d.state.current === "complete"); };
+  chrome.downloads.onChanged.addListener(over_);
+  const one = async (x) => {
+    const id = await chrome.downloads.download({ url: x.url, filename: x.path, conflictAction: "uniquify", saveAs: false });
+    const good = await new Promise((ok) => { ends.set(id, ok); chrome.downloads.search({ id }).then(([d]) => { if (!d || d.state === "interrupted") ok(false); else if (d.state === "complete") ok(true); }); });
+    ends.delete(id); if (good) s.last = id; return good;
+  };
+  const next = () => {
+    while (busy < 4 && queue.length && !s.stop) {
+      const x = queue.shift(); busy++;
+      one(x).catch(() => false).then((ok) => ok || s.stop || one(x).catch(() => false)).then((ok) => { ok ? (s.done++, x.key && got.add(x.key)) : s.bad++; busy--; tick(s); next(); });
+    }
+    if (!busy && (s.stop || (over && !queue.length))) { chrome.downloads.onChanged.removeListener(over_); chrome.storage.local.set({ got: [...got].slice(-100000) }); finish(s); }
+  };
+  return { add(list) { queue.push(...list); s.total += list.length; tick(s); next(); }, end() { over = true; next(); return all; }, halt() { s.stop = true; next(); } };
+}
+const mayDownload = () => chrome.permissions.request({ permissions: ["downloads"] });
+
+let saving = null;
+async function saveFiles() {
+  if (saving) return saving.halt();
+  const list = forSaving(chosen()), left = picked.size - list.length, b = $("files");
+  if (!list.length) return toast("None of the picked links is a file the browser can save. Try JDownloader for players and pages.", 6000);
+  if (!(await mayDownload())) return toast("Linksweep needs your OK to save files.");
+  const top = (!data.pages && account(data.url)) || data.title || "links"; saving = saver((s) => (b.textContent = `Stop (${num(s.done + s.bad)} of ${num(s.total)})`));
+  saving.add(list.map((r) => ({ url: r.url, path: place(top, r.post ? foundIn(r.from) : "", r.name || r.host, r.ext), key: r.post ? mark(r.name) : "" })));
+  const s = await saving.end(); saving = null; b.textContent = "Download files"; if (!s.stop && !s.bad) remember(list); load();
+  toast(`Saved ${num(s.done)} file${s.done === 1 ? "" : "s"} to Downloads/Linksweep/${clean(top, 60)}.${s.bad ? ` ${num(s.bad)} failed.` : ""}${left ? ` ${num(left)} picked link${left === 1 ? " is" : "s are"} not files.` : ""}`, 8000);
+}
+
+// ---- a whole Instagram account -------------------------------------------------------------------------------------
+let insta = null;
+async function collectInstagram(e) {
+  e.preventDefault(); if (insta) { insta.stop = true; insta.wake(); insta.save?.halt(); return; }
+  const user = account(data.url), want = Object.fromEntries([...$("insta").querySelectorAll("input[value]:not([id])")].map((c) => [c.value, c.checked])), go = $("instaGo"), bar = $("instaBar"), onlyNew = $("instaNew").checked, folder = `Downloads/Linksweep/${user}`;
+  let doing = "", old = 0; const saveToo = (e.submitter || go).value === "save", me = (insta = { stop: false, wake() {}, save: null });
+  const say = (t) => { $("instaState").textContent = t; }, now = () => { const s = me.count; say((s ? `Saved ${num(s.done)} of ${num(s.total)}${old ? `, ${num(old)} already there` : ""}. ` : "") + doing); if (s) bar.firstChild.style.width = s.total ? `${(100 * (s.done + s.bad)) / s.total}%` : "0"; };
+  if (!Object.values(want).some(Boolean)) { insta = null; return say("Tick at least one kind."); }
+  if (saveToo && !(await mayDownload())) { insta = null; return say("Linksweep needs your OK to save files. You can still list them."); }
+  const tab = data.tabId, back = (await chrome.tabs.getCurrent())?.id; go.textContent = "Stop"; go.classList.remove("main"); $("instaList").hidden = true; $("instaOpen").hidden = true; bar.hidden = !saveToo;
+  if (saveToo) me.save = saver((s) => { me.count = s; now(); });
+  if (set.group === "type") set.group = $("group").value = "where";       // for this list only: posts, reels, stories, highlights
+  const frame = { url: data.url, top: false, insta: true, outside: 0, items: [] }; data.frames = [...data.frames.filter((f) => !f.insta), frame];
+  let end = "", timer = 0; const fresh = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+  try {
+    const { found, missed, covers } = await collect({ user, want, max: +$("instaMax").value, stopped: () => me.stop, onState: (t) => { doing = t; now(); },
+      onFiles: (f) => {
+        frame.items.push(...f); fresh(); if (!me.save) return;
+        const fit = f.filter((i) => !onlyNew || !got.has(mark(i.n))); old += f.length - fit.length; me.save.add(fit.map((i) => ({ url: i.u, path: place(user, i.f, i.n, i.n.split(".").pop()), key: mark(i.n) })));
+      },
+      pause: (ms) => new Promise((ok) => { me.wake = ok; setTimeout(ok, ms); }),
+      show: (on) => chrome.tabs.update(on ? tab : back, { active: true }).catch(() => {}),
+      run: async (func, args, world = "ISOLATED") => { try { return (await chrome.scripting.executeScript({ target: { tabId: tab }, func, args, world }))[0].result; } catch { return null; } } });
+    const parts = Object.entries(found).filter(([k]) => want[k]).map(([k, n]) => `${num(n)} from ${k}`);
+    const less = frame.items.filter((i) => i.less).length, pics = frame.items.filter((i) => i.k === "image").length;
+    end = `Found ${parts.join(", ")}.${missed.length ? ` Instagram didn't hand over ${missed.join(" and ")}.` : ""}${covers ? ` ${num(covers)} video${covers === 1 ? "" : "s"} only gave a cover picture.` : ""}${!pics ? "" : less ? ` ${num(less)} of ${num(pics)} pictures only came in a smaller size.` : " All pictures are full size."}`;
+  } catch (x) { end = (x.kind === "stop" ? "" : x.message) + (frame.items.length ? ` ${num(frame.items.length)} files are in the list.` : ""); }
+  if (me.save) {
+    doing = "Finishing the last files…"; now(); const s = await me.save.end();
+    end = `${s.done ? `Saved ${num(s.done)} file${s.done === 1 ? "" : "s"} in ${folder}.` : old && !s.bad ? "Nothing new to save." : ""}${old ? ` ${num(old)} ${old === 1 ? "was" : "were"} already saved.` : ""}${s.bad ? ` ${num(s.bad)} failed: press Download everything again for those.` : ""} ${end}`.trim();
+    $("instaOpen").hidden = !s.last; $("instaOpen").onclick = () => chrome.downloads.show(s.last);
+  }
+  clearTimeout(timer); const stopped = me.stop; insta = null; go.textContent = "Download everything"; go.classList.add("main"); $("instaList").hidden = false; load(); say((stopped ? "Stopped. " : "") + end);
+  chrome.storage.session.set({ [id]: data }).catch(() => {});       // so a reload of this page keeps them, if they fit
+}
+
 async function toJD() {
   const list = forJD(chosen()), left = picked.size - list.length, b = $("jd");
   if (!list.length) return toast("JDownloader can't take these: they only exist inside the page.");
@@ -259,7 +343,7 @@ document.querySelectorAll("[data-sites]").forEach((b) => (b.onclick = () => { co
 $("all").onchange = () => { shown.forEach((r) => ($("all").checked ? picked.add(r) : picked.delete(r))); marks(); };
 $("invert").onclick = () => { shown.forEach((r) => (picked.has(r) ? picked.delete(r) : picked.add(r))); marks(); };
 $("none").onclick = () => { picked.clear(); marks(); };
-$("txt").onclick = () => download("txt", "txt", "text/plain"); $("csv").onclick = () => download("csv", "csv", "text/csv"); $("jd").onclick = toJD;
+$("txt").onclick = () => download("txt", "txt", "text/plain"); $("csv").onclick = () => download("csv", "csv", "text/csv"); $("jd").onclick = toJD; $("files").onclick = saveFiles; $("insta").onsubmit = collectInstagram;
 document.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
 $("open").onclick = async () => {
   const list = chosen().filter((r) => /^(https?|ftp):/i.test(r.url));
@@ -267,7 +351,7 @@ $("open").onclick = async () => {
   for (const r of list) await chrome.tabs.create({ url: r.url, active: false });
 };
 $("again").onclick = () => again(false); $("scroll").onclick = () => again(true);
-$("forget").onclick = () => { sent.clear(); chrome.storage.local.remove("sent"); rows.forEach((r) => (r.sent = false)); draw(); toast("Forgotten."); };
+$("forget").onclick = () => { sent.clear(); got.clear(); chrome.storage.local.remove(["sent", "got"]); rows.forEach((r) => (r.sent = r.saved = false)); draw(); toast("Forgotten."); };
 $("keys").onclick = () => { $("more").open = false; $("help").showModal(); };
 // The scene folds away while you scroll the list, and comes back at the top
 $("list").addEventListener("scroll", () => { const y = $("list").scrollTop, h = document.body; if (y > 260) h.classList.add("tight"); else if (y < 4) h.classList.remove("tight"); }, { passive: true });
