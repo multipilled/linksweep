@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.0
+
+- Auto-select: add your own sites under Options, or click the star beside a site in the site menu, and their links are picked for you on every sweep
+
+To install, download the zip below, unpack it, and load the folder from your browser's extensions page (see the README). To update, replace the files in your folder and click the reload arrow on Linksweep's card.
+
 ## 1.4.1
 
 First public release.

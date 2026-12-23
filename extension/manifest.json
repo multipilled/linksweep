@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Linksweep",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Every link on a page, sorted. Pick what you want and save it as TXT or CSV, or send it to JDownloader 2. No tracking. Reads a page only when you ask.",
   "homepage_url": "https://github.com/multipilled/linksweep",
   "minimum_chrome_version": "116",

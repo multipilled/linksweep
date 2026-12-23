@@ -14,6 +14,8 @@ A browser extension for Brave, Chrome, Edge and Opera. One click lists every add
 
 **Picking:** click a row, Shift+click to pick everything in between, or drag across rows. The arrow keys, Space, Ctrl+A and Ctrl+C work too. Clicking an address opens it.
 
+**Auto-select:** add your own sites under Options (several at once is fine), or click the star beside a site in the site menu. From then on their links are picked for you on every sweep. `example.com` includes its subdomains; `example.*` takes any ending. Links you already sent or saved are left unpicked.
+
 **Filters:** choose as many types, file types and sites as you like. Shift+click a type or file type to show only that one. Search with words, `-without` or `/regex/`.
 
 **Sorting:** click a column heading (page order, name, address, file type, size, where it was found) and click again to reverse. Address sorts by site first, then folder. Group by type, site or file type.

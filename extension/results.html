@@ -31,6 +31,11 @@
       <label><input type="checkbox" id="thumbs"> Show previews</label>
       <label><input type="checkbox" id="hideSent"> Hide links I already sent or saved</label>
       <hr>
+      <label title="Links to these sites are picked for you each time you sweep a page"><input type="checkbox" id="autoOn"> Auto-select links from my sites</label>
+      <form id="autoForm"><input id="autoAdd" type="text" placeholder="Add sites, like example.com" aria-label="Add sites to auto-select" autocomplete="off" spellcheck="false"><button>Add</button></form>
+      <div id="autoSites" role="group" aria-label="Sites to auto-select"></div>
+      <p id="autoTip" class="tip">Paste several at once if you like. You can also click the star beside a site in the site menu.</p>
+      <hr>
       <label><input type="checkbox" id="autostart"> JDownloader: start downloads at once</label>
       <label class="field">JDownloader package name <input id="package" type="text" autocomplete="off" spellcheck="false"></label>
       <hr>

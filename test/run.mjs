@@ -56,7 +56,7 @@ const n0 = await sw.evaluate(async () => { const t = await chrome.tabs.query({ u
 await end();
 }
 async function picking() {
-const { ctx, end, R } = await start("picking");
+const { ctx, end, R, pg, sweepTab } = await start("picking");
 // Shift+click, drag, filters, columns
 await R.locator(".row input").nth(1).check(); await R.locator(".row input").nth(3).check(); await R.mouse.move(5, 5); await R.waitForTimeout(500); await R.screenshot({ path: path.join(here, "shot-docs.png") }); await R.click("#none");
  const nPick = () => R.evaluate(() => document.querySelectorAll(".row.on").length), tabs = () => ctx.pages().length, was = tabs();
@@ -74,6 +74,16 @@ await R.selectOption("#group", ""); await R.locator("#cols .c-address").click();
 ok("address column sorts by site, then reverses", new Set(up.map((x) => x.split("|")[0])).size === up.filter((x, i) => !i || x.split("|")[0] !== up[i - 1].split("|")[0]).length && up.join() !== down.join() && down[0] === up.at(-1), up.join("\n")); await R.locator("#cols .c-address").click();
 ok("columns line up with their headings", await R.evaluate(() => { const r = document.querySelector(".row"), x = (e) => e.getBoundingClientRect().left; return [["c-name", ".name"], ["c-address", ".addr"], ["c-ext", ".ext"], ["c-size", ".size"], ["c-where", ".where"]].every(([h, c]) => Math.abs(x(document.querySelector("#cols ." + h)) - x(r.querySelector(c))) < 1.5); })); await R.screenshot({ path: path.join(here, "shot-address.png") });
 await row(0).locator("input").check(); await Promise.all([R.waitForEvent("download"), R.click("#txt")]); ok("mail and magnet links have no file type and come last", up.slice(-2).every((x) => x[0] === "|") && !(await exts()).split(",").includes("test"), up.join("\n")); ok("saved links are marked", (await R.locator(".row em").count()) > 0); await R.selectOption("#group", "type"); await R.locator("#cols .c-order").click();
+// auto-select: starts empty, takes several sites at once, survives a new sweep, respects what you unpick
+await R.keyboard.press("Escape"); await R.click("#more summary"); ok("auto-select starts with no sites", (await R.locator("#autoSites button").count()) === 0 && await R.locator("#autoOn").isChecked());
+ok("Options stays clear of the bottom bar", await R.evaluate(() => document.querySelector("#more .menu").getBoundingClientRect().bottom <= document.querySelector("footer").getBoundingClientRect().top)); await R.fill("#autoAdd", "https://www.other.test/some/page?x=1, YOUTUBE.com streamable.*;youtube.com  !!"); await R.click("#autoForm button"); await R.waitForTimeout(200); const names2 = () => R.evaluate(() => [...document.querySelectorAll("#autoSites button")].map((b) => b.firstChild.data).join());
+ok("several sites added at once, cleaned up", (await names2()) === "other.test,youtube.com,streamable.*", await names2()); const pk = (p) => p.evaluate(() => [...document.querySelectorAll(".row.on")].map((e) => e.row.site)); await R.screenshot({ path: path.join(here, "shot-auto.png") });
+const p0 = await pk(R); ok("their links are picked at once", p0.length > 6 && p0.every((s) => /^(other\.test|youtube\.com|streamable\.com)$/.test(s)), JSON.stringify(p0)); await R.keyboard.press("Escape");
+await pg.bringToFront(); const A = await sweepTab("http://site.test:8765/*"); await A.waitForSelector(".row.on"); const a0 = await pk(A); ok("a new sweep comes up with them picked", a0.length === p0.length && /^Auto-selected \d+ links from /.test(await A.textContent("#notes p")), `${a0.length} ${p0.length} ${await A.textContent("#notes")}`); await A.screenshot({ path: path.join(here, "shot-auto2.png") });
+await A.locator(".row.on .name").first().click(); await A.click("#more summary"); await A.click("#again"); await A.waitForFunction(() => /found/.test(document.querySelector("#toast").textContent)); ok("a link you unpick stays unpicked after reading again", (await pk(A)).length === a0.length - 1, String((await pk(A)).length));
+await A.click("#sitesLabel"); await A.locator("#siteList label", { hasText: "text2.test" }).locator(".star").click(); ok("star adds a site, picks its links, does not filter", (await pk(A)).includes("text2.test") && (await A.textContent("#sitesLabel")) === "All sites"); await A.locator("#siteList label", { hasText: "text2.test" }).locator(".star").click(); ok("removing the star unpicks them again", !(await pk(A)).includes("text2.test") && (await pk(A)).length === a0.length - 1, String((await pk(A)).length)); await A.keyboard.press("Escape");
+await A.click("#notes button"); ok("unpick them all in one click", (await pk(A)).length === 0); await A.click("#more summary"); await A.locator("#autoSites button", { hasText: "youtube.com" }).click(); await A.locator("#autoOn").uncheck(); await A.close();
+await pg.bringToFront(); const O = await sweepTab("http://site.test:8765/*"); await O.waitForTimeout(300); ok("switched off, nothing is picked; the list is kept", (await pk(O)).length === 0 && (await O.locator("#autoSites button").count()) === 2); await O.close();
 await end();
 }
 const names = { collecting, big, picking }, todo = process.argv[2] ? [process.argv[2]] : Object.keys(names), t0 = Date.now();

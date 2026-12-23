@@ -1,5 +1,5 @@
 // Linksweep results page. Page text is only ever set as text, never as HTML. SPDX-License-Identifier: MIT
-import { TYPES, NAME, QUIET, SORTS, FORMATS, tidy, matcher, forJD } from "./sort.js";
+import { TYPES, NAME, QUIET, SORTS, FORMATS, tidy, matcher, forJD, siteList, onSites } from "./sort.js";
 
 const $ = (id) => document.getElementById(id), make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const num = (n) => n.toLocaleString(), links = (n) => `${num(n)} link${n === 1 ? "" : "s"}`;
@@ -8,8 +8,9 @@ const ja = (t, cls = "ja") => { const e = make("span", cls, t); e.lang = "ja"; e
 const id = new URLSearchParams(location.search).get("id"), CHUNK = 300, JD = "http://127.0.0.1:9666/";
 const COLS = [["order", "#", "The order links appear on the page"], ["name", "Name", "Link text or file name, A to Z"], ["address", "Address", "Site first, then folder and file"], ["ext", "File", "File type"], ["size", "Size", "Picture and video size"], ["where", "Found in", "Where on the page it was"]];
 const stored = await chrome.storage.local.get(["set", "sent"]);
-const set = { group: "type", sort: "order", dir: 1, merge: true, largest: true, strip: true, thumbs: true, hideSent: false, autostart: false, ...stored.set };
+const set = { group: "type", sort: "order", dir: 1, merge: true, largest: true, strip: true, thumbs: true, hideSent: false, autostart: false, autoOn: true, autoSites: [], ...stored.set };
 if (!SORTS[set.sort]) set.sort = "order";
+let judged = new Set(), auto = new Set();       // addresses auto-select has already decided on, and the ones it picked
 let data, rows = [], shown = [], line = [], picked = new Set(), last = null, cur = null;
 const folded = new Set(QUIET), limit = new Map(), only = { type: new Set(), ext: new Set(), site: new Set() };
 
@@ -26,19 +27,41 @@ function load() {
   const keep = new Set([...picked].map((r) => r.url));
   rows = tidy(data.frames, data.url, set);
   rows.forEach((r) => (r.sent = sent.has(print(r.url))));
-  picked = new Set(rows.filter((r) => keep.has(r.url))); last = cur = null;
+  picked = new Set(rows.filter((r) => keep.has(r.url))); last = cur = null; autoPick();
   document.title = `${links(rows.length)} · ${data.title || data.url}`;
   $("title").textContent = data.title || data.url || "This page";
   $("source").textContent = data.pages ? "" : data.url; if (!data.pages && /^https?:/i.test(data.url)) $("source").href = data.url;
   $("package").placeholder = data.title || "Page title";
   $("group").querySelector("[value=page]").hidden = !data.pages; if (set.group === "page" && !data.pages) set.group = $("group").value = "type";
   for (const b of ["again", "scroll"]) $(b).hidden = !!data.pages;
-  notes(); draw();
+  notes(); draw(); autoList();
+}
+
+/** Picks links to the user's own sites. Each address is decided once, so a link you unpick stays unpicked. */
+function autoPick(again) {
+  if (again) { judged = new Set(); auto = new Set(); }
+  if (!set.autoOn) return;
+  const fresh = rows.filter((r) => !judged.has(r.url) && !QUIET.has(r.type) && !r.sent && onSites(r.host, set.autoSites));
+  fresh.forEach((r) => { judged.add(r.url); auto.add(r.url); picked.add(r); });
+}
+function setSites(list) {
+  const was = set.autoSites.length;
+  set.autoSites = list; for (const r of rows) if (auto.has(r.url) && !onSites(r.host, list)) { auto.delete(r.url); judged.delete(r.url); picked.delete(r); }   // a removed site takes its picks with it
+  if (list.length > was) set.autoOn = $("autoOn").checked = true; save(); autoPick(); notes(); draw(); autoList();
+}
+function autoList() {
+  $("autoSites").replaceChildren(...set.autoSites.map((s) => {
+    const n = rows.filter((r) => !QUIET.has(r.type) && onSites(r.host, [s])).length, b = make("button", "site"); b.type = "button"; b.title = `Remove ${s}`; b.setAttribute("aria-label", `Remove ${s}`);
+    b.append(s, make("b", "", num(n)), make("i", "", "×")); b.onclick = () => setSites(set.autoSites.filter((x) => x !== s)); return b;
+  }));
+  $("autoSites").hidden = !set.autoSites.length;
 }
 
 function notes() {
   const box = $("notes"); box.replaceChildren();
   const say = (text, label, run) => { const p = make("p", "", text); if (label) { const b = make("button", "", label); b.onclick = run; p.append(b); } box.append(p); };
+  const on = rows.filter((r) => auto.has(r.url) && picked.has(r));
+  if (on.length) say(`Auto-selected ${links(on.length)} from ${[...new Set(on.map((r) => r.site))].slice(0, 4).join(", ")}${new Set(on.map((r) => r.site)).size > 4 ? " and more" : ""}.`, "Unpick them", () => { on.forEach((r) => picked.delete(r)); auto = new Set(); notes(); marks(); });
   if (data.selection) say("Only the part you selected.");
   if (data.failed) say(`${data.failed} tab${data.failed === 1 ? "" : "s"} could not be read.`);
   const outside = data.frames.reduce((n, f) => n + f.outside, 0), read = data.frames.filter((f) => !f.top).length;
@@ -76,7 +99,9 @@ function filters(base) {
   box.replaceChildren(allChip("ext", forExt.length), ...e.slice(0, 40).map(([k, n]) => chip("ext", k, k.toUpperCase(), n)), ...(none ? [chip("ext", "none", "No file type", none)] : []));
   const s = [...tally(base.filter((r) => pass(r, "site")), "site")].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), q = $("siteSearch").value.trim().toLowerCase();
   for (const k of only.site) if (!s.some((x) => x[0] === k)) s.push([k, 0]);
-  $("siteList").replaceChildren(...s.filter(([k]) => k.toLowerCase().includes(q)).slice(0, 300).map(([k, n]) => { const l = make("label"), c = make("input"); c.type = "checkbox"; c.checked = only.site.has(k); c.onchange = () => toggle("site", k); l.append(c, make("span", "", k), make("b", "", num(n))); return l; }));
+  $("siteList").replaceChildren(...s.filter(([k]) => k.toLowerCase().includes(q)).slice(0, 300).map(([k, n]) => { const l = make("label"), c = make("input"); c.type = "checkbox"; c.checked = only.site.has(k); c.onchange = () => toggle("site", k); l.append(c, make("span", "", k), make("b", "", num(n)));
+    if (k !== "No site") { const on = set.autoSites.includes(k), st = make("button", "star", on ? "★" : "☆"); st.type = "button"; st.setAttribute("aria-pressed", on); st.title = on ? `Stop auto-selecting ${k}` : `Always auto-select links from ${k}`; st.setAttribute("aria-label", st.title); st.onclick = (e) => { e.preventDefault(); setSites(on ? set.autoSites.filter((x) => x !== k) : [...set.autoSites, k]); }; l.append(st); }
+    return l; }));
   $("sitesLabel").textContent = !only.site.size ? "All sites" : only.site.size === 1 ? [...only.site][0] : `${num(only.site.size)} sites`; $("sitesLabel").classList.toggle("set", !!only.site.size);
 }
 
@@ -220,6 +245,13 @@ async function again(scroll) {
 }
 
 // ---- wiring --------------------------------------------------------------------------------------------------------
+$("autoOn").checked = set.autoOn; $("autoOn").onchange = () => { set.autoOn = $("autoOn").checked; save(); autoPick(true); notes(); draw(); };
+$("autoForm").onsubmit = (e) => {
+  e.preventDefault(); const add = siteList($("autoAdd").value), neu = add.filter((s) => !set.autoSites.includes(s));
+  if (!add.length) return toast("Type a site, like example.com.");
+  $("autoAdd").value = ""; if (!neu.length) return toast("Already on your list.");
+  setSites([...set.autoSites, ...neu]); toast(`Added ${neu.length === 1 ? neu[0] : `${neu.length} sites`}.`);
+};
 $("group").value = set.group; $("group").onchange = () => { set.group = $("group").value; limit.clear(); save(); draw(); };
 for (const k of ["merge", "largest", "strip", "thumbs", "hideSent", "autostart"]) { $(k).checked = set[k]; $(k).onchange = () => { set[k] = $(k).checked; save(); /^(merge|largest|strip)$/.test(k) ? load() : draw(); }; }
 let typing; for (const k of ["search", "siteSearch"]) $(k).oninput = () => { clearTimeout(typing); typing = setTimeout(() => { limit.clear(); draw(); }, 120); };

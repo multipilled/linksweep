@@ -39,6 +39,30 @@ export function site(host) {
   return p.length <= 2 ? p.join(".") : p.slice(SITE2.test(p.slice(-2).join(".")) ? -3 : -2).join(".");
 }
 
+/** What someone types or pastes ("https://www.a.com/x, b.com c") -> site names: a.com, b.com, c. "name.*" takes any ending. */
+export function siteList(text) {
+  const out = [];
+  for (let w of String(text).toLowerCase().split(/[\s,;|]+/)) {
+    w = w.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^[^/@]*@/, "").replace(/[/?#].*$/, "").replace(/:\d+$/, "").replace(/^(\*\.|www\.)+/, "").replace(/\.+$/, "");
+    if (!w || w.length > 200) continue;
+    const any = w.endsWith(".*");
+    try { w = new URL("http://" + (any ? w.slice(0, -2) : w)).hostname; } catch { continue; }
+    if (!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(w)) continue;
+    w += any ? ".*" : "";
+    if (!out.includes(w)) out.push(w);
+  }
+  return out;
+}
+/** Does a host belong to one of these sites? "a.com" also takes its subdomains; a name without a dot, or "name.*", takes any ending. */
+export function onSites(host, sites) {
+  const h = host.toLowerCase().replace(/:\d+$/, "");
+  return !!h && sites.some((s) => {
+    if (h === s || h.endsWith("." + s)) return true;
+    const n = s.endsWith(".*") ? s.slice(0, -2) : s.includes(".") ? "" : s;
+    return !!n && ("." + h).includes("." + n + ".");
+  });
+}
+
 export function parts(url) {
   let u;
   try { u = new URL(url); } catch { return { host: "", name: url, ext: "" }; }
