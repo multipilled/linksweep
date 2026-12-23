@@ -1,0 +1,18 @@
+<!doctype html><html><head><title>Test page: links & media</title><base href="http://site.test:8765/dir/">
+<link rel="icon" href="/fav.ico"><link rel="stylesheet" href="/s.css"><link rel="alternate" type="application/rss+xml" href="/feed.xml" title="News">
+<meta property="og:image" content="https://cdn.other.test/share.jpg"><meta property="og:video" content="https://cdn.other.test/trailer.mp4"><meta property="og:image:width" content="1200">
+<style>#bg{background:url("/img/hero.jpg");width:50px;height:50px}#pseudo::before{content:"";background-image:url(/img/before.png)}</style>
+<script>var cfg={"file":"https:\/\/media.other.test\/hls\/master.m3u8?token=a\u0026b=1","n":1};</script></head><body>
+<a href="page1.html">First page</a> <a href="page1.html">First page, longer title</a> <a href="page1.html#part">Part</a> <a href="/post?utm_source=x&id=5&fbclid=zz">Tracked</a> <a href="/post?id=5">Same post</a>
+<a href="/files/manual.pdf">Manual</a> <a href="/files/pack.zip" download>Pack</a> <a href="/files/setup.exe">Setup</a> <a href="/pics/full.jpg">Full picture</a> <a href="https://other.test/x">Elsewhere</a>
+<a href="mailto:me@site.test">Mail</a> <a href="javascript:alert(1)">Bad</a> <a href="#top">Top</a> <a href="magnet:?xt=urn:btih:abc">Magnet</a> <a href="/get?file=song.mp3">Song</a> <a href="=cmd">=2+3 formula</a>
+<img src="/img/s.jpg" srcset="/img/s.jpg 320w, /img/m,1.jpg 640w, /img/l.jpg 1280w" alt="A cat"><img data-src="/img/lazy.webp" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Lazy">
+<picture><source srcset="/img/p.avif 1x, /img/p2.avif 2x"><img src="/img/p.jpg"></picture>
+<video src="/v/clip.mp4" poster="/v/cover.jpg"></video><video><source src="/v/alt.webm" type="video/webm"><track src="/v/en.vtt" label="English"></video><audio src="/a/tune.ogg"></audio>
+<div id="bg"></div><div id="pseudo"></div><iframe src="/frame.html"></iframe><iframe src="http://embed.test:8765/player"></iframe>
+<div class="lazyplayer" onclick="loadMedia(this, '//www.youtube.com/embed/AAA-1_x');"><span>Click to load</span></div><div onclick="loadMedia(this, 'https://www.youtube.com/embed/BBB2')">b</div>
+<span data-s9e-mediaembed-iframe='["allowfullscreen","","src","https:\/\/www.youtube.com\/embed\/CCC3"]'></span><template><iframe src="https://www.youtube.com/embed/DDD4"></iframe></template><noscript><iframe src="https://www.youtube.com/embed/EEE5"></iframe></noscript>
+<iframe srcdoc="&lt;a href='https://www.youtube.com/embed/FFF6'&gt;x&lt;/a&gt;"></iframe><a href="https://streamable.com/GGG7">v</a> <a href="https://youtu.be/HHH8">d</a>
+<p id="sel">Plain text https://text.test/found, and (www.text2.test/a). <a href="/inselection">in selection</a></p><div id="host"></div>
+<svg><image href="/img/vec.png"/></svg><b data-video-url="/v/data.mp4">x</b><img src=x onerror="1" alt="<img src=q onerror=alert(1)>">
+<script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML='<a href="/shadow">Shadow link</a>';document.createElement('div').attachShadow({mode:'closed'});fetch('/seg1.m4s').catch(()=>{});</script></body></html>
