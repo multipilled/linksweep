@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Linksweep</title>
+<link rel="icon" href="icons/48.png">
+<link rel="stylesheet" href="results.css">
+</head>
+<body>
+<header>
+  <div class="scene">
+    <div class="sky" aria-hidden="true"><i class="stars"></i><i class="moon"></i><i class="city"></i></div>
+    <p class="tate" lang="ja" aria-hidden="true">夜更けのリンク狩り</p>
+    <div class="page"><p class="brand">Linksweep</p><h1 id="title">Reading the page…</h1><a id="source" target="_blank" rel="noreferrer"></a></div>
+    <img class="her" src="art/her.webp" alt="" draggable="false">
+  </div>
+  <div class="ledge"><span id="total"></span></div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Search: words, -without, or /regex/" aria-label="Search links" autocomplete="off" spellcheck="false">
+    <details id="sites"><summary id="sitesLabel">All sites</summary><div class="menu wide">
+      <div class="quick"><button data-sites="">All</button><button data-sites="same">This site only</button><button data-sites="other">Other sites only</button></div>
+      <input id="siteSearch" type="search" placeholder="Find a site" aria-label="Find a site" autocomplete="off" spellcheck="false">
+      <div id="siteList"></div>
+    </div></details>
+    <label>Group by <select id="group"><option value="type">Type</option><option value="host">Site</option><option value="ext">File type</option><option value="where">Found in</option><option value="page" hidden>Tab</option><option value="">Nothing</option></select></label>
+    <details id="more"><summary>Options</summary><div class="menu wide">
+      <label><input type="checkbox" id="merge"> Merge repeated links</label>
+      <label><input type="checkbox" id="largest"> Full-size pictures, no thumbnails</label>
+      <label><input type="checkbox" id="strip"> Remove tracking from addresses</label>
+      <label><input type="checkbox" id="thumbs"> Show previews</label>
+      <label><input type="checkbox" id="hideSent"> Hide links I already sent or saved</label>
+      <hr>
+      <label title="Music and sound files are picked for you each time you sweep a page"><input type="checkbox" id="autoAudio"> Auto-select audio files</label>
+      <label title="Links to these sites are picked for you each time you sweep a page"><input type="checkbox" id="autoOn"> Auto-select links from my sites</label>
+      <form id="autoForm"><input id="autoAdd" type="text" placeholder="Add sites, like example.com" aria-label="Add sites to auto-select" autocomplete="off" spellcheck="false"><button>Add</button></form>
+      <div id="autoSites" role="group" aria-label="Sites to auto-select"></div>
+      <p id="autoTip" class="tip">Paste several at once if you like. You can also click the star beside a site in the site menu.</p>
+      <hr>
+      <label><input type="checkbox" id="autostart"> JDownloader: start downloads at once</label>
+      <label class="field">JDownloader package name <input id="package" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>Download files as <select id="filesAs"><option value="zip">One ZIP file</option><option value="folder">Single files</option></select></label>
+      <hr>
+      <button id="again">Read the page again</button>
+      <button id="scroll">Scroll through the page, then read again</button>
+      <button id="forget">Forget what I sent or saved</button>
+      <button id="keys">Keyboard and mouse help</button>
+    </div></details>
+  </div>
+  <form id="thread" hidden>
+    <p><b id="threadName"></b></p>
+    <label>From page <input type="number" id="threadFrom" min="1"></label><label>to <input type="number" id="threadTo" min="1"></label>
+    <button id="threadGo" class="main">Sweep all pages</button>
+    <div class="bar" id="threadBar" hidden><i></i></div><span id="threadState" role="status"></span>
+  </form>
+  <div id="askWhere" role="alert" hidden><p><b>Your browser asks where to save every file.</b> Linksweep stopped. Choose "One ZIP file" and start again, or switch off "Ask where to save each file before downloading" in the browser's settings.</p><button type="button">Open that setting</button></div>
+  <div id="types" class="chips" role="group" aria-label="Filter by type"></div>
+  <div id="exts" class="chips small" role="group" aria-label="Filter by file type"></div>
+  <div id="notes"></div>
+  <div id="cols" role="group" aria-label="Sort"></div>
+</header>
+<main id="list" tabindex="0" aria-label="Links"></main>
+<img id="peek" alt="" hidden>
+<footer>
+  <div class="all"><label><input type="checkbox" id="all"> <span id="picked">Nothing selected</span></label><button id="invert">Invert</button><button id="none">Clear</button></div>
+  <div class="actions">
+    <button id="txt">Save TXT</button>
+    <button id="csv">Save CSV</button>
+    <button id="files" title="Save the picked files themselves into your Downloads folder">Download files</button>
+    <button id="jd" class="main">Send to JDownloader</button>
+    <details id="copy"><summary>Copy</summary><div class="menu up">
+      <button data-copy="txt">Addresses</button><button data-copy="markdown">Markdown</button><button data-copy="html">HTML</button><button data-copy="json">JSON</button>
+    </div></details>
+    <button id="open">Open in tabs</button>
+  </div>
+</footer>
+<dialog id="help"><h2>Picking links</h2><dl>
+  <dt>Click</dt><dd>pick or unpick a link</dd><dt>Shift + click</dt><dd>pick everything in between</dd><dt>Click and drag</dt><dd>pick a run of links</dd><dt>Click an address</dt><dd>open it</dd>
+  <dt>↑ ↓</dt><dd>move, with Shift to pick along the way</dd><dt>Space</dt><dd>pick or unpick</dd><dt>Enter</dt><dd>open</dd><dt>Ctrl + A</dt><dd>pick all shown</dd><dt>Ctrl + C</dt><dd>copy the picked addresses</dd><dt>/</dt><dd>search</dd><dt>Esc</dt><dd>close, clear the search, then clear the picks</dd></dl>
+  <h2>Filters</h2><p>Click as many types, file types and sites as you like. <b>Shift + click</b> a filter to show only that one.</p><form method="dialog"><button>Close</button></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="results.js"></script>
+</body>
+</html>
