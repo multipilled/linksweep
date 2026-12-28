@@ -19,14 +19,30 @@ function scrollThrough() {
   });
 }
 
+// The browser answers only when every frame of a page has answered, and one stuck ad frame never does. So each frame also hands in its links
+// by itself, and Linksweep goes on once the page is there and nothing new has come for a moment.
+const inject = (what) => chrome.scripting.executeScript({ injectImmediately: true, ...what });
+const within = (ms, work) => Promise.race([work, new Promise((ok) => setTimeout(ok, ms))]);
+const arrived = () => document.readyState !== "loading" || new Promise((ok) => { addEventListener("DOMContentLoaded", () => ok(true), { once: true }); setTimeout(ok, 3000); });
+const waiting = new Map();
+async function readFrames(tabId, selection) {
+  const ticket = crypto.randomUUID(), came = new Map(), begun = Date.now(), target = { tabId, allFrames: true }; let latest = begun, every = null, failed = null;
+  waiting.set(ticket, (frame, result) => { came.set(frame, result); latest = Date.now(); });
+  inject({ target, func: (s, t) => { globalThis.__linksweepSelection = s; globalThis.__linksweepTicket = t; }, args: [selection, ticket] }).catch(() => {});
+  inject({ target, files: ["collect.js"] }).then((r) => { every = r.map((x) => x.result).filter(Boolean); }, (e) => { failed = e; });
+  while (!every && !failed && !(came.has(0) && Date.now() - latest > 1200) && Date.now() - begun < 15000) await new Promise((ok) => setTimeout(ok, 50));
+  waiting.delete(ticket); if (failed && !came.size) throw failed;
+  return every || [...came].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+
 async function sweep(tab, { selection = false, scroll = false } = {}) {
   const base = { tabId: tab.id, url: tab.url || "", title: tab.title || "", when: Date.now(), selection };
   if (tab.url && !canRead(tab.url)) return { ...base, error: "restricted", frames: [] };
   try {
-    if (scroll) await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollThrough });
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: (s) => { globalThis.__linksweepSelection = s; }, args: [selection] });
-    const got = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["collect.js"] });
-    const frames = got.map((r) => r.result).filter(Boolean);
+    const target = { tabId: tab.id };
+    await within(4000, inject({ target, func: arrived }));
+    if (scroll) await within(20000, inject({ target, func: scrollThrough }));
+    const frames = await readFrames(tab.id, selection);
     const top = frames.find((f) => f.top) || {};
     return { ...base, url: top.url || base.url, title: top.title || base.title, frames };
   } catch (e) {
@@ -84,6 +100,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m && m.do === "frame" && sender.id === chrome.runtime.id) { waiting.get(m.ticket)?.(sender.frameId, m.result); return; }
   if (!m || m.do !== "again" || sender.id !== chrome.runtime.id) return;
   (async () => {
     let tab;

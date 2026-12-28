@@ -181,5 +181,8 @@
     if (!given) for (const r of performance.getEntriesByType("resource")) add(r.name, BY[r.initiatorType] || "", "loaded file");
   }
 
-  return { top: window === top, url: here, title: doc.title, items, dataImages, outside, full: items.length >= MAX, ms: Math.round(performance.now() - T0) };
+  const result = { top: window === top, url: here, title: doc.title, items, dataImages, outside, full: items.length >= MAX, ms: Math.round(performance.now() - T0) };
+  const ticket = globalThis.__linksweepTicket; globalThis.__linksweepTicket = null;
+  if (ticket) chrome.runtime.sendMessage({ do: "frame", ticket, result }).catch(() => {});       // see readFrames in background.js
+  return result;
 })();

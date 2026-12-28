@@ -1,5 +1,9 @@
 # Changes
 
+## 1.9.2
+
+- Fixed: nothing happened on pages where some part, often an ad frame, never finished loading
+
 ## 1.9.1
 
 - The Audio button is always there, also when a page has no audio
